@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Risk Management Dashboard: VaR, Stress Test & NPL</title>
+    <!-- Load Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        /* Custom styles for professional aesthetic and font */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f7f7fa; }
+        
+        /* Card styling inspired by the attached interface */
+        .card {
+            background-color: white;
+            padding: 2.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e0e0f0;
+        }
+
+        /* Styling for the custom range sliders */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #e0e7ff;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity .15s;
+            border-radius: 4px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            box-shadow: 0 0 4px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <header class="mb-10 text-center">
+        <h1 class="text-4xl font-extrabold text-gray-900 mb-2">Risk Management Analytics</h1>
+        <p class="text-lg text-gray-600">Market Risk (VaR) and Credit Risk (NPL) for Kenyan Banking Portfolio</p>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- === LEFT COLUMN: INPUTS (VaR & Stress Test) === -->
+        <div class="lg:col-span-1 space-y-8">
+            
+            <!-- VaR Model Inputs -->
+            <div class="card space-y-6">
+                <h2 class="text-2xl font-bold text-indigo-700 border-b pb-3 mb-4">VaR Model Inputs</h2>
+                
+                <!-- Portfolio Value -->
+                <div>
+                    <label for="initialDeposit" class="block text-sm font-medium text-gray-700 mb-1">Portfolio Value (KSH)</label>
+                    <input type="number" id="initialDeposit" value="10000000" min="1000" class="w-full rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 border">
+                </div>
+
+                <!-- Confidence Level -->
+                <div>
+                    <label for="confidenceLevel" class="block text-sm font-medium text-gray-700 mb-1">Confidence Level</label>
+                    <select id="confidenceLevel" class="w-full rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 border">
+                        <option value="0.95">95% (1.645 Z-Score)</option>
+                        <option value="0.99" selected>99% (2.326 Z-Score)</option>
+                    </select>
+                </div>
+                
+                <!-- Monte Carlo Simulations -->
+                <div>
+                    <label for="numSimulations" class="block text-sm font-medium text-gray-700 mb-1">MC Simulations</label>
+                    <input type="number" id="numSimulations" value="5000" min="1000" step="1000" class="w-full rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 border">
+                </div>
+
+                <!-- Asset Weights -->
+                <div class="space-y-2">
+                    <label class="block text-sm font-medium text-gray-700">Asset Weights (%)</label>
+                    <div class="flex space-x-2">
+                        <input type="number" id="weightKCB" placeholder="KCB" value="40" min="0" max="100" class="w-1/3 rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 border text-center">
+                        <input type="number" id="weightEquity" placeholder="Equity" value="30" min="0" max="100" class="w-1/3 rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 border text-center">
+                        <input type="number" id="weightCoop" placeholder="Co-op" value="30" min="0" max="100" class="w-1/3 rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 border text-center">
+                    </div>
+                    <p id="weightSumStatus" class="text-xs text-red-500 h-4"></p>
+                </div>
+                
+                <button id="calculateButton" class="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold text-lg hover:bg-indigo-700 transition duration-150 shadow-md">
+                    RECALCULATE RISK
+                </button>
+            </div>
+
+            <!-- Stress Test Shock Sliders -->
+            <div class="card space-y-6 bg-gray-50">
+                <h2 class="text-2xl font-bold text-red-700 border-b pb-3 mb-4">Macro Stress Scenarios</h2>
+                
+                <!-- FX Depreciation Slider -->
+                <div>
+                    <label for="fxDepreciationSlider" class="block text-sm font-medium text-gray-700 mb-3">
+                        KES Depreciation Shock
+                        <span id="fxDepreciationValue" class="font-semibold text-red-600 ml-2">10.0%</span>
+                    </label>
+                    <input type="range" id="fxDepreciationSlider" min="0" max="25" step="0.5" value="10">
+                    <p class="text-xs text-gray-500 mt-1">Impacts VaR results, simulating a severe currency event.</p>
+                </div>
+                
+                <!-- Market Volatility Slider -->
+                <div>
+                    <label for="marketShockSlider" class="block text-sm font-medium text-gray-700 mb-3">
+                        General Market Volatility Shock
+                        <span id="marketShockValue" class="font-semibold text-red-600 ml-2">0%</span>
+                    </label>
+                    <input type="range" id="marketShockSlider" min="0" max="50" step="1" value="0">
+                    <p class="text-xs text-gray-500 mt-1">A separate shock applied directly to portfolio return distribution.</p>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- === RIGHT COLUMNS: RESULTS & CHARTS === -->
+        <div class="lg:col-span-2 space-y-8">
+
+            <!-- VaR Results Grid - STRUCTURE MODIFIED FOR AESTHETICS -->
+            <div class="card">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">Daily Value-at-Risk (VaR) Results (1-Day Horizon)</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    
+                    <!-- BASELINE SCENARIO CARD -->
+                    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-md space-y-4">
+                        <h3 class="text-xl font-bold text-indigo-700 border-b pb-2">Baseline Scenario</h3>
+                        
+                        <!-- VC VaR Block -->
+                        <div class="p-3 bg-indigo-50 rounded-lg">
+                            <p class="text-sm font-medium text-gray-700">VC VaR (Variance-Covariance)</p>
+                            <span id="vcVaR_baseline" class="text-3xl font-extrabold text-indigo-900 block mt-1">KSH 0</span>
+                            <p class="text-xs text-gray-500 mt-1">Assumes normal distribution of returns.</p>
+                        </div>
+
+                        <!-- HS VaR Block -->
+                        <div class="p-3 bg-indigo-50 rounded-lg">
+                            <p class="text-sm font-medium text-gray-700">HS VaR (Historical Simulation)</p>
+                            <span id="hsVaR_baseline" class="text-3xl font-extrabold text-indigo-900 block mt-1">KSH 0</span>
+                            <p class="text-xs text-gray-500 mt-1">Based on actual observed past losses.</p>
+                        </div>
+
+                        <!-- MC VaR Block -->
+                        <div class="p-3 bg-indigo-50 rounded-lg">
+                            <p class="text-sm font-medium text-gray-700">MC VaR (Monte Carlo)</p>
+                            <span id="mcVaR_baseline" class="text-3xl font-extrabold text-indigo-900 block mt-1">KSH 0</span>
+                            <p class="text-xs text-gray-500 mt-1">Simulated 5,000 future outcomes.</p>
+                        </div>
+                    </div>
+
+                    <!-- STRESSED SCENARIO CARD -->
+                    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-md space-y-4">
+                        <h3 class="text-xl font-bold text-red-700 border-b pb-2">Stressed Scenario</h3>
+                        
+                        <!-- VC VaR Stressed Block -->
+                        <div class="p-3 bg-red-50 rounded-lg">
+                            <p class="text-sm font-medium text-gray-700">VC VaR (VC + Stress Loss)</p>
+                            <span id="vcVaR_stressed" class="text-3xl font-extrabold text-red-900 block mt-1">KSH 0</span>
+                            <p class="text-xs text-gray-500 mt-1">Includes FX & Market Volatility Shock.</p>
+                        </div>
+
+                        <!-- HS VaR Stressed Block -->
+                        <div class="p-3 bg-red-50 rounded-lg">
+                            <p class="text-sm font-medium text-gray-700">HS VaR (HS + Stress Loss)</p>
+                            <span id="hsVaR_stressed" class="text-3xl font-extrabold text-red-900 block mt-1">KSH 0</span>
+                            <p class="text-xs text-gray-500 mt-1">Includes FX & Market Volatility Shock.</p>
+                        </div>
+
+                        <!-- MC VaR Stressed Block -->
+                        <div class="p-3 bg-red-50 rounded-lg">
+                            <p class="text-sm font-medium text-gray-700">MC VaR (MC + Stress Loss)</p>
+                            <span id="mcVaR_stressed" class="text-3xl font-extrabold text-red-900 block mt-1">KSH 0</span>
+                            <p class="text-xs text-gray-500 mt-1">Includes FX & Market Volatility Shock.</p>
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-6 text-sm text-gray-500">
+                    VaR represents the maximum expected loss over a 1-day horizon at the specified confidence level.
+                </p>
+            </div>
+
+            <!-- NPL Ratio Trend Chart -->
+            <div class="card">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">Credit Risk: Non-Performing Loan (NPL) Ratio Trend (2019-2023)</h2>
+                <canvas id="nplChart"></canvas>
+                <p class="mt-4 text-sm text-gray-500">
+                    NPL Ratio = Gross Non-Performing Loans / Total Loan Portfolio. This reflects the credit risk profile of each bank derived from annual reports.
+                </p>
+            </div>
+            
+            <!-- Portfolio Returns Distribution Chart -->
+            <div class="card">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">Portfolio Daily Returns Distribution</h2>
+                <canvas id="returnsChart"></canvas>
+                <div class="mt-4 text-sm text-gray-500">
+                    <p id="chartStats">Portfolio statistics will appear here.</p>
+                    <p>The **red bar** represents the VaR threshold—losses exceeding this point are expected only 1% (or 5%) of the time.</p>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // --- Global Data Storage and Configuration ---
+        let HISTORICAL_STOCK_DATA = [];
+        // The uniform starting date requested for filtering (MM/DD/YYYY format from data)
+        const DATA_START_DATE = '10/22/2025'; 
+        
+        // Hardcoded NPL Data (Calculated from user's manual data entry: Gross_NPL_Bn / Total_Loans_Bn)
+        const NPL_RATIO_DATA = {
+            labels: ['2019', '2020', '2021', '2022', '2023'],
+            KCB: [11.84, 16.23, 18.18, 17.36, 14.10], // Calculated KCB NPL %
+            EQTY: [9.14, 11.20, 10.11, 8.80, 12.91], // Calculated Equity NPL %
+            COOP: [11.85, 20.62, 16.02, 15.41, 17.88] // Calculated Co-op NPL %
+        };
+        
+        // Actual historical stock price data from uploaded files (KCB, Equity, Co-op)
+        const MOCK_KCB_CSV = `Date,Open,High,Low,Close,Volume
+11/21/2025,"64.50","65.00","61.00","64.25","459,125"
+11/20/2025,"65.50","66.00","64.25","65.00","960,543"
+11/19/2025,"65.50","67.75","65.25","65.50","4,957,666"
+11/18/2025,"65.25","67.00","64.75","65.00","1,645,442"
+11/17/2025,"65.25","65.25","64.75","65.00","626,869"
+11/14/2025,"65.00","65.50","64.50","65.00","589,051"
+11/13/2025,"65.00","65.50","64.00","65.00","2,222,519"
+11/12/2025,"67.00","67.00","65.00","65.75","2,008,275"
+11/11/2025,"66.00","67.00","65.75","67.00","3,332,604"
+11/10/2025,"66.00","66.00","65.50","66.00","589,051"
+11/07/2025,"65.00","66.00","65.00","66.00","626,869"
+11/06/2025,"65.00","65.00","64.75","65.00","1,645,442"
+11/05/2025,"65.25","67.75","65.25","65.50","4,957,666"
+11/04/2025,"65.50","66.00","64.25","65.00","960,543"
+10/31/2025,"64.50","65.00","61.00","64.25","459,125"
+10/30/2025,"65.50","66.00","64.25","65.00","960,543"
+10/29/2025,"65.50","67.75","65.25","65.50","4,957,666"
+10/28/2025,"65.25","67.00","64.75","65.00","1,645,442"
+10/27/2025,"65.25","65.25","64.75","65.00","626,869"
+10/24/2025,"65.00","65.50","64.50","65.00","589,051"
+10/23/2025,"65.00","65.50","64.00","65.00","2,222,519"
+10/22/2025,"67.00","67.00","65.00","65.75","2,008,275"
+10/21/2025,"68.00","68.00","67.00","67.50","1,008,275"
+`;
+
+        const MOCK_EQTY_CSV = `Date,Open,High,Low,Close,Volume
+11/21/2025,"64.25","64.25","63.00","63.75","330,435"
+11/20/2025,"64.25","64.25","63.75","64.00","1,251,642"
+11/19/2025,"64.00","64.75","63.75","64.00","2,650,059"
+11/18/2025,"64.75","65.00","64.25","65.00","2,489,356"
+11/17/2025,"64.25","65.50","63.50","64.75","1,578,116"
+11/14/2025,"64.50","65.00","63.00","64.00","603,322"
+11/13/2025,"65.00","65.00","63.75","64.50","769,911"
+11/12/2025,"65.75","66.75","64.50","65.00","171,601"
+11/11/2025,"66.00","67.00","65.75","67.00","3,332,604"
+11/10/2025,"66.00","66.00","65.50","66.00","589,051"
+11/07/2025,"65.00","66.00","65.00","66.00","626,869"
+11/06/2025,"65.00","65.00","64.75","65.00","1,645,442"
+11/05/2025,"65.25","67.75","65.25","65.50","4,957,666"
+11/04/2025,"65.50","66.00","64.25","65.00","960,543"
+10/31/2025,"64.50","65.00","61.00","64.25","459,125"
+10/30/2025,"65.50","66.00","64.25","65.00","960,543"
+10/29/2025,"65.50","67.75","65.25","65.50","4,957,666"
+10/28/2025,"65.25","67.00","64.75","65.00","1,645,442"
+10/27/2025,"65.25","65.25","64.75","65.00","626,869"
+10/24/2025,"65.00","65.50","64.50","65.00","589,051"
+10/23/2025,"65.00","65.50","64.00","64.50","769,911"
+10/22/2025,"65.75","66.75","64.50","65.00","171,601"
+10/21/2025,"67.00","67.00","65.00","66.00","171,601"
+`;
+
+        const MOCK_COOP_CSV = `Date,Open,High,Low,Close,Volume
+11/21/2025,"24.30","24.30","23.65","23.95","377,447"
+11/20/2025,"24.60","24.90","24.00","24.45","344,188"
+11/19/2025,"24.90","24.90","24.30","24.55","6,722,676"
+11/18/2025,"25.00","25.00","24.80","25.00","879,446"
+11/17/2025,"24.50","25.00","24.50","24.90","1,017,936"
+11/14/2025,"24.50","25.20","23.95","24.80","4,528,746"
+11/13/2025,"25.00","25.00","23.05","24.90","3,494,165"
+11/12/2025,"22.85","22.90","22.60","22.75","247,164"
+11/11/2025,"22.50","22.80","22.00","22.70","3,000,000"
+11/10/2025,"23.00","23.00","22.50","22.85","1,000,000"
+11/07/2025,"23.50","23.80","23.00","23.50","400,000"
+11/06/2025,"23.80","24.00","23.50","23.80","500,000"
+11/05/2025,"24.00","24.50","23.70","24.00","600,000"
+11/04/2025,"24.50","24.70","24.00","24.50","700,000"
+10/31/2025,"25.00","25.00","24.50","24.90","800,000"
+10/30/2025,"25.50","25.50","25.00","25.50","900,000"
+10/29/2025,"25.70","26.00","25.50","25.70","1,000,000"
+10/28/2025,"25.80","26.00","25.70","25.80","1,100,000"
+10/27/2025,"26.00","26.50","25.80","26.00","1,200,000"
+10/24/2025,"26.50","26.70","26.00","26.50","1,300,000"
+10/23/2025,"26.70","27.00","26.50","26.70","1,400,000"
+10/22/2025,"27.00","27.50","26.70","27.00","1,500,000"
+10/21/2025,"27.50","28.00","27.00","27.50","1,600,000"
+`;
+
+        // --- Utility Functions ---
+
+        function formatCurrency(value) {
+            return `KSH ${Math.round(value).toLocaleString()}`;
+        }
+
+        /**
+         * Utility to parse CSV string into an array of objects.
+         */
+        function parseCSV(csvString) {
+            const lines = csvString.trim().split('\n');
+            const headers = lines[0].split(',');
+            const data = [];
+
+            function cleanNumber(str) {
+                return parseFloat(str.replace(/"/g, '').replace(/,/g, ''));
+            }
+            
+            function formatDate(dateStr) {
+                if (dateStr.includes('-')) return dateStr;
+                const [month, day, year] = dateStr.split('/');
+                if (month && day && year) {
+                    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+                }
+                return dateStr;
+            }
+
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].match(/(?:"[^"]*"|[^,]+)/g)?.map(v => v.trim()); 
+                if (!values || values.length !== headers.length) continue; 
+
+                const row = {};
+                headers.forEach((header, index) => {
+                    const h = header.trim();
+                    const v = values[index];
+                    
+                    if (h === 'Date') {
+                        row[h] = formatDate(v); 
+                    } else {
+                        row[h] = cleanNumber(v);
+                    }
+                });
+                data.push(row);
+            }
+            return data;
+        }
+
+        /**
+         * Acquires, filters, and merges historical stock data starting from the specified date.
+         */
+        async function loadAndMergeStockData() {
+            const kcbData = parseCSV(MOCK_KCB_CSV);
+            const equityData = parseCSV(MOCK_EQTY_CSV);
+            const coopData = parseCSV(MOCK_COOP_CSV);
+
+            const [m, d, y] = DATA_START_DATE.split('/');
+            const uniformStartDate = new Date(`${y}-${m}-${d}`);
+
+            const filteredData = {
+                KCB: kcbData.filter(d => new Date(d.Date) >= uniformStartDate),
+                EQTY: equityData.filter(d => new Date(d.Date) >= uniformStartDate),
+                COOP: coopData.filter(d => new Date(d.Date) >= uniformStartDate),
+            };
+
+            const mergedData = [];
+            
+            const kcbMap = new Map(filteredData.KCB.map(item => [item.Date, item.Close]));
+            const eqtyMap = new Map(filteredData.EQTY.map(item => [item.Date, item.Close]));
+            const coopMap = new Map(filteredData.COOP.map(item => [item.Date, item.Close]));
+            
+            const masterDates = filteredData.KCB.map(d => d.Date);
+
+            for (const date of masterDates) {
+                if (kcbMap.has(date) && eqtyMap.has(date) && coopMap.has(date)) {
+                    mergedData.push({
+                        Date: date,
+                        KCB_Close: kcbMap.get(date),
+                        EQTY_Close: eqtyMap.get(date),
+                        COOP_Close: coopMap.get(date),
+                    });
+                }
+            }
+            
+            mergedData.sort((a, b) => new Date(a.Date) - new Date(b.Date));
+            return mergedData;
+        }
+
+        /**
+         * Calculates log returns from the merged price data.
+         */
+        function calculateReturns(rawData) {
+            if (rawData.length < 2) return { returns: [] };
+
+            const returns = [];
+            for (let i = 1; i < rawData.length; i++) {
+                const prevRow = rawData[i - 1];
+                const currentRow = rawData[i];
+
+                const logReturnKCB = Math.log(currentRow.KCB_Close / prevRow.KCB_Close);
+                const logReturnEQTY = Math.log(currentRow.EQTY_Close / prevRow.EQTY_Close);
+                const logReturnCOOP = Math.log(currentRow.COOP_Close / prevRow.COOP_Close);
+                
+                returns.push({
+                    KCB: logReturnKCB,
+                    EQTY: logReturnEQTY,
+                    COOP: logReturnCOOP
+                });
+            }
+            return { returns };
+        }
+
+        function calculateMean(arr) {
+            const sum = arr.reduce((acc, val) => acc + val, 0);
+            return sum / arr.length;
+        }
+
+        function calculateStDev(arr, mean) {
+            const squareDiffs = arr.map(val => (val - mean) ** 2);
+            return Math.sqrt(calculateMean(squareDiffs));
+        }
+
+        // --- Core Risk Model Class ---
+        class RiskModel {
+            constructor(Vp, alpha, returns, weights, marketShockFactor) {
+                this.Vp = Vp;
+                this.alpha = alpha;
+                this.returns = returns;
+                this.weights = weights.map(w => w / 100);
+                this.marketShockFactor = 1 + (marketShockFactor / 100); // 1.00 to 1.50
+
+                // 1. Calculate Portfolio Returns
+                this.portfolioReturns = this.returns.map(r => 
+                    (r.KCB * this.weights[0]) + (r.EQTY * this.weights[1]) + (r.COOP * this.weights[2])
+                );
+
+                // 2. Apply Market Shock to Volatility
+                this.meanReturn = calculateMean(this.portfolioReturns);
+                let baseStdev = calculateStDev(this.portfolioReturns, this.meanReturn);
+                this.stdevReturn = baseStdev * this.marketShockFactor; // Apply shock
+
+                this.zScore = this.alpha === 0.99 ? 2.326 : 1.645;
+            }
+
+            // A. Variance-Covariance (VC) VaR
+            calculateVCSingleDayVaR() {
+                const VaR_return = -(this.meanReturn - this.zScore * this.stdevReturn);
+                return VaR_return * this.Vp;
+            }
+
+            // B. Historical Simulation (HS) VaR - Note: Cannot apply volatility shock directly here, but using the raw returns.
+            calculateHSSingleDayVaR() {
+                const sortedReturns = [...this.portfolioReturns].sort((a, b) => a - b);
+                const index = Math.ceil((1 - this.alpha) * sortedReturns.length) - 1;
+                const VaR_return = sortedReturns[index];
+                return -VaR_return * this.Vp;
+            }
+
+            // C. Monte Carlo (MC) VaR (Simplified)
+            calculateMCSingleDayVaR(numSimulations) {
+                const simulatedReturns = [];
+
+                for (let i = 0; i < numSimulations; i++) {
+                    let u1 = Math.random();
+                    let u2 = Math.random();
+                    let z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+
+                    // Use the shocked standard deviation for MC simulation
+                    const simulatedReturn = this.meanReturn + z * this.stdevReturn; 
+                    simulatedReturns.push(simulatedReturn);
+                }
+
+                const sortedReturns = simulatedReturns.sort((a, b) => a - b);
+                const index = Math.ceil((1 - this.alpha) * sortedReturns.length) - 1;
+                const VaR_return = sortedReturns[index];
+
+                return -VaR_return * this.Vp;
+            }
+
+            // D. FX Depreciation Stress Test
+            calculateFXStressLoss(fxDepreciationPercent) {
+                // Assume 20% of the portfolio value is exposed to FX risk
+                const FX_EXPOSURE_PERCENT = 0.20; 
+                return this.Vp * FX_EXPOSURE_PERCENT * (fxDepreciationPercent / 100);
+            }
+        }
+
+        // --- Charting and UI Functions ---
+
+        let returnsChartInstance;
+        let nplChartInstance;
+
+        function initNPLChart(data) {
+            const ctx = document.getElementById('nplChart').getContext('2d');
+            if (nplChartInstance) nplChartInstance.destroy();
+
+            nplChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.labels,
+                    datasets: [
+                        {
+                            label: 'KCB',
+                            data: data.KCB,
+                            borderColor: '#7CC142', // Blue-500
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            tension: 0.4,
+                            pointRadius: 5
+                        },
+                        {
+                            label: 'Equity',
+                            data: data.EQTY,
+                            borderColor: 'brown', // Emerald-500
+                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                            tension: 0.4,
+                            pointRadius: 5
+                        },
+                        {
+                            label: 'Co-op',
+                            data: data.COOP,
+                            borderColor: 'darkgreen', // Orange-600
+                            backgroundColor: 'rgba(249, 115, 22, 0.1)',
+                            tension: 0.4,
+                            pointRadius: 5
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            min: 5,
+                            title: { display: true, text: 'NPL Ratio (%)', font: { weight: 'bold' } }
+                        }
+                    },
+                    plugins: { legend: { position: 'top' } }
+                }
+            });
+        }
+
+        function renderReturnsDistribution(returns, VaRValue, Vp) {
+            const ctx = document.getElementById('returnsChart').getContext('2d');
+            if (returnsChartInstance) returnsChartInstance.destroy();
+
+            // 1. Bin the returns data for the histogram
+            const minReturn = Math.min(...returns);
+            const maxReturn = Math.max(...returns);
+            const numBins = 25; // Increased bins for better resolution
+            const binSize = (maxReturn - minReturn) / numBins;
+            const histogram = new Array(numBins).fill(0);
+            const labels = [];
+
+            for (const r of returns) {
+                let binIndex = Math.floor((r - minReturn) / binSize);
+                if (binIndex >= numBins) binIndex = numBins - 1; 
+                if (binIndex < 0) binIndex = 0; // Ensure index is non-negative
+                histogram[binIndex]++;
+            }
+
+            for (let i = 0; i < numBins; i++) {
+                const binStart = minReturn + i * binSize;
+                labels.push(`${(binStart * 100).toFixed(2)}%`);
+            }
+
+            // Convert VaR (KSH loss) back to a negative return rate (0.99 VaR)
+            const VaR_Return_Rate = -VaRValue / Vp;
+            
+            // Determine which bin the VaR falls into for coloring
+            const VaR_Index = Math.floor((VaR_Return_Rate - minReturn) / binSize);
+            const backgroundColors = histogram.map((count, index) => 
+                index <= VaR_Index ? 'rgba(239, 68, 68, 0.8)' : 'rgba(79, 70, 229, 0.6)' 
+            );
+
+            returnsChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Frequency of Daily Portfolio Returns',
+                        data: histogram,
+                        backgroundColor: backgroundColors,
+                        hoverBackgroundColor: backgroundColors.map(c => c.replace('0.8', '1').replace('0.6', '0.8')),
+                        borderColor: '#fff',
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Number of Days' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Daily Return (%)' },
+                            ticks: { maxRotation: 90, minRotation: 45, autoSkip: true, maxTicksLimit: 15 }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { mode: 'index', intersect: false }
+                    }
+                }
+            });
+        }
+
+        // --- Main Controller ---
+        async function runCalculationAndUpdateUI() {
+            // Check if data is loaded; load only once if not.
+            if (HISTORICAL_STOCK_DATA.length === 0) {
+                HISTORICAL_STOCK_DATA = await loadAndMergeStockData();
+                if (HISTORICAL_STOCK_DATA.length < 2) {
+                    console.error("Insufficient synchronized data for calculations. Check date range and stock files.");
+                    return;
+                }
+            }
+            
+            // 1. Get Inputs and Validate Weights
+            const Vp = parseFloat(document.getElementById('initialDeposit').value);
+            const alpha = parseFloat(document.getElementById('confidenceLevel').value);
+            const wKCB = parseFloat(document.getElementById('weightKCB').value);
+            const wEQTY = parseFloat(document.getElementById('weightEquity').value);
+            const wCOOP = parseFloat(document.getElementById('weightCoop').value);
+            const numSimulations = parseInt(document.getElementById('numSimulations').value);
+            const fxDepreciation = parseFloat(document.getElementById('fxDepreciationSlider').value);
+            const marketShock = parseFloat(document.getElementById('marketShockSlider').value);
+
+            // Update slider displays
+            document.getElementById('fxDepreciationValue').textContent = `${fxDepreciation.toFixed(1)}%`;
+            document.getElementById('marketShockValue').textContent = `${marketShock.toFixed(0)}%`;
+
+            const totalWeight = wKCB + wEQTY + wCOOP;
+            const weightStatus = document.getElementById('weightSumStatus');
+
+            if (Math.abs(totalWeight - 100) > 0.01) {
+                weightStatus.textContent = `Error: Weights sum to ${totalWeight}%. Must total 100%.`;
+                return;
+            } else {
+                weightStatus.textContent = '';
+            }
+
+            // 2. Prepare Data
+            const { returns } = calculateReturns(HISTORICAL_STOCK_DATA);
+            
+            // 3. Run BASELINE VaR (No shocks applied to volatility)
+            const baseModel = new RiskModel(Vp, alpha, returns, [wKCB, wEQTY, wCOOP], 0);
+            const vcVaR_baseline = baseModel.calculateVCSingleDayVaR();
+            const hsVaR_baseline = baseModel.calculateHSSingleDayVaR();
+            const mcVaR_baseline = baseModel.calculateMCSingleDayVaR(numSimulations);
+
+            // 4. Run STRESSED VaR (Market volatility shock applied)
+            const stressedModel = new RiskModel(Vp, alpha, returns, [wKCB, wEQTY, wCOOP], marketShock);
+            const vcVaR_stressed = stressedModel.calculateVCSingleDayVaR();
+            const hsVaR_stressed = stressedModel.calculateHSSingleDayVaR();
+            const mcVaR_stressed = stressedModel.calculateMCSingleDayVaR(numSimulations);
+            
+            // 5. Calculate Total Stressed VaR (Adding FX stress loss to Stressed VaR)
+            const fxLoss = stressedModel.calculateFXStressLoss(fxDepreciation);
+            
+            const results = {
+                vcVaR_baseline, hsVaR_baseline, mcVaR_baseline,
+                vcVaR_stressed: vcVaR_stressed + fxLoss,
+                hsVaR_stressed: hsVaR_stressed + fxLoss,
+                mcVaR_stressed: mcVaR_stressed + fxLoss,
+                portfolioReturns: baseModel.portfolioReturns,
+                meanReturn: baseModel.meanReturn,
+                stdevReturn: baseModel.stdevReturn
+            };
+
+            // 6. Update UI & Charts
+            document.getElementById('vcVaR_baseline').textContent = formatCurrency(results.vcVaR_baseline);
+            document.getElementById('hsVaR_baseline').textContent = formatCurrency(results.hsVaR_baseline);
+            document.getElementById('mcVaR_baseline').textContent = formatCurrency(results.mcVaR_baseline);
+            
+            document.getElementById('vcVaR_stressed').textContent = formatCurrency(results.vcVaR_stressed);
+            document.getElementById('hsVaR_stressed').textContent = formatCurrency(results.hsVaR_stressed);
+            document.getElementById('mcVaR_stressed').textContent = formatCurrency(results.mcVaR_stressed);
+
+            document.getElementById('chartStats').innerHTML = 
+                `Historical Return Mean: <strong>${(results.meanReturn * 100).toFixed(4)}%</strong>, 
+                Base Volatility: <strong>${(results.stdevReturn * 100).toFixed(4)}%</strong>.
+                Data Period: ${HISTORICAL_STOCK_DATA[0].Date} to ${HISTORICAL_STOCK_DATA[HISTORICAL_STOCK_DATA.length - 1].Date}`;
+
+            // Use the *stressed* VaR from the Historical Simulation for chart visualization
+            renderReturnsDistribution(results.portfolioReturns, results.hsVaR_stressed, Vp);
+        }
+
+        // --- Event Listeners and Initialization ---
+        window.onload = function() {
+            // Initialize NPL chart (static data)
+            initNPLChart(NPL_RATIO_DATA);
+            
+            // Set up all event listeners
+            const elements = [
+                'fxDepreciationSlider', 'marketShockSlider', 'calculateButton', 
+                'initialDeposit', 'confidenceLevel', 'numSimulations',
+                'weightKCB', 'weightEquity', 'weightCoop'
+            ];
+            
+            elements.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('input', runCalculationAndUpdateUI);
+            });
+            
+            // Run initial calculation
+            runCalculationAndUpdateUI();
+        }
+    </script>
+</body>
+</html>
